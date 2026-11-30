@@ -54,6 +54,12 @@ AI_SUBSCRIPTION_KEY="your-azure-openai-key"
 # Not the model version date shown in the deployment.
 AI_API_VERSION="2024-12-01-preview"
 
+# Optional. "disabled" (default): answer without thinking, saves tokens
+# (sent as reasoning_effort="none"; works for Kimi-K2.6 on Azure Foundry).
+# "enabled": for models that can't turn thinking off (Kimi K3.1-Pro, K2.7-code)
+# or reject reasoning_effort="none" (HTTP 400).
+AI_THINKING="disabled"
+
 # AI filter: a yes/no question the model is asked about each message
 AI_FILTER="please response yes or no if text contains wish to buy rubles (RUB) in exchange of dinars (RSD)"
 ```

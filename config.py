@@ -44,3 +44,11 @@ def env_int(name: str) -> int:
         return int(raw)
     except ValueError:
         raise SystemExit(f"Configuration error: {name} must be a number, got {raw!r}")
+
+
+def env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
+    """Optional variable limited to ``choices`` (case-insensitive); ``default`` when not set."""
+    value = os.getenv(name, "").strip().casefold() or default
+    if value not in choices:
+        raise SystemExit(f"Configuration error: {name} must be one of {', '.join(choices)}, got {value!r}")
+    return value

@@ -4,13 +4,20 @@ import sys
 from typing import Callable
 from urllib.parse import urlsplit
 
-from openai import AzureOpenAI, OpenAI
+from openai import AzureOpenAI, BadRequestError, OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 TextPredicate = Callable[[str], bool]
 
 # Appended to the AI_FILTER prompt so the answer is easy to parse
 ANSWER_FORMAT = "Respond with exactly one word: yes or no."
+
+# Request parameter that turns off thinking (hidden reasoning tokens, billed as output).
+# Azure Foundry accepts the standard OpenAI reasoning_effort and rejects vendor fields such as
+# Kimi's "thinking" ("Unrecognized request argument supplied"). Kimi-K2.6 on Foundry thinks by
+# default and answers without thinking with reasoning_effort="none". Models that can't turn
+# thinking off, or don't accept "none", reject it with HTTP 400: set AI_THINKING=enabled for them.
+THINKING_DISABLED = {"reasoning_effort": "none"}
 
 
 def make_ai_client(endpoint: str, api_key: str, api_version: str) -> OpenAI:
@@ -34,13 +41,15 @@ def is_yes(answer: str | None) -> bool:
     return answer.strip().strip(".!\"'").strip().casefold() == "yes"
 
 
-def make_ai_filter(client: OpenAI, model: str, prompt: str) -> TextPredicate:
+def make_ai_filter(client: OpenAI, model: str, prompt: str, thinking: bool = False) -> TextPredicate:
     """Return ``text -> bool`` that is True only if the model answers "yes".
 
     Any API error (network, timeout, rate limit, content filter...) counts as "no".
     ``client`` may be ``OpenAI`` or ``AzureOpenAI``; for Azure ``model`` is the deployment name.
+    ``thinking=False`` asks the model to answer without thinking (see THINKING_DISABLED).
     """
     system_prompt = f"{prompt.strip()}\n\n{ANSWER_FORMAT}"
+    thinking_params = {} if thinking else THINKING_DISABLED
 
     def ai_filter(text: str) -> bool:
         messages: list[ChatCompletionMessageParam] = [
@@ -52,8 +61,13 @@ def make_ai_filter(client: OpenAI, model: str, prompt: str) -> TextPredicate:
                 messages=messages,
                 max_completion_tokens=16384,
                 model=model,
+                **thinking_params,
             )
             answer = response.choices[0].message.content
+        except BadRequestError as e:
+            hint = "" if thinking else " (if the model can't turn thinking off, set AI_THINKING=enabled)"
+            print(f"AI filter request rejected, treating as 'no'{hint}: {e}", file=sys.stderr)
+            return False
         except Exception as e:
             print(f"AI filter request failed, treating as 'no': {type(e).__name__}: {e}", file=sys.stderr)
             return False

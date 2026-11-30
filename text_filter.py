@@ -8,7 +8,7 @@ module is imported, so configuration errors stop the app at startup.
 """
 
 from ai_text_filter import make_ai_client, make_ai_filter
-from config import env_required
+from config import env_choice, env_required
 from preliminary_text_filter import FilterSyntaxError, compile_filter
 
 # --- Preliminary filter -------------------------------------------------------
@@ -33,7 +33,11 @@ ai_client = make_ai_client(ai_endpoint, ai_subscription_key, ai_api_version)
 
 AI_FILTER = env_required("AI_FILTER")
 
-_ai_filter = make_ai_filter(ai_client, ai_deployment, AI_FILTER)
+# "disabled" (default) sends reasoning_effort="none" to save tokens;
+# models with always-on thinking (Kimi K3.1-Pro, K2.7-code) need "enabled"
+AI_THINKING = env_choice("AI_THINKING", ("disabled", "enabled"), default="disabled")
+
+_ai_filter = make_ai_filter(ai_client, ai_deployment, AI_FILTER, thinking=AI_THINKING == "enabled")
 
 
 # --- Public API ---------------------------------------------------------------
