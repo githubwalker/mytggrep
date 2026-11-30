@@ -26,12 +26,18 @@ def fake_client(answer=None, error=None):
     return SimpleNamespace(chat=SimpleNamespace(completions=completions)), completions
 
 
-@pytest.mark.parametrize("answer", ["yes", "Yes", "YES", " yes\n", "Yes.", '"yes"'])
+@pytest.mark.parametrize(
+    "answer",
+    ["yes", "Yes", "YES", " yes\n", "Yes.", '"yes"', "GET + RUB -> yes", "куплю рубли -> GET + RUB -> **yes**", "GIVE + EUR\nyes"],
+)
 def test_is_yes_accepts_yes_variants(answer):
     assert is_yes(answer) is True
 
 
-@pytest.mark.parametrize("answer", ["no", "No.", "", None, "yes, but", "maybe", "yesterday"])
+@pytest.mark.parametrize(
+    "answer",
+    ["no", "No.", "", None, "yes, but", "maybe", "yesterday", "GET + EUR -> no", "yes -> no", "GET + RUB -> yes|no"],
+)
 def test_is_yes_rejects_everything_else(answer):
     assert is_yes(answer) is False
 

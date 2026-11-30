@@ -9,8 +9,10 @@ from openai.types.chat import ChatCompletionMessageParam
 
 TextPredicate = Callable[[str], bool]
 
-# Appended to the AI_FILTER prompt so the answer is easy to parse
-ANSWER_FORMAT = "Respond with exactly one word: yes or no."
+# Appended to the AI_FILTER prompt so the answer is easy to parse. Only the last word counts,
+# so AI_FILTER may ask for a short trace first (e.g. "куплю 100 евро -> GET + EUR -> no"):
+# it lets a model with thinking off get hard cases right for a few output tokens.
+ANSWER_FORMAT = "The last word of your answer must be yes or no."
 
 # Request parameter that turns off thinking (hidden reasoning tokens, billed as output).
 # Azure Foundry accepts the standard OpenAI reasoning_effort and rejects vendor fields such as
@@ -35,10 +37,11 @@ def make_ai_client(endpoint: str, api_key: str, api_version: str) -> OpenAI:
 
 
 def is_yes(answer: str | None) -> bool:
-    """True for "yes", "Yes", " YES. " etc.; False for anything else, including None."""
-    if not answer:
+    """True if the last word of the answer is "yes" ("yes", " YES. ", "GET + RUB -> yes"...); False otherwise."""
+    words = (answer or "").split()
+    if not words:
         return False
-    return answer.strip().strip(".!\"'").strip().casefold() == "yes"
+    return words[-1].strip(".!\"'*`").casefold() == "yes"
 
 
 def make_ai_filter(client: OpenAI, model: str, prompt: str, thinking: bool = False) -> TextPredicate:

@@ -101,7 +101,7 @@ new message in a watched chat
   - **Matching:** not case-sensitive.
   - **Special values:** `TRUE` passes every message to the AI; `FALSE` passes none.
 - **AI filter** (`ai_text_filter.py`, `AI_FILTER`)
-  - **Purpose:** makes the actual decision. The model is asked the `AI_FILTER` question about the message, and the message is reposted only if it answers "yes".
+  - **Purpose:** makes the actual decision. The model is asked the `AI_FILTER` question about the message, and the message is reposted only if the last word of its answer is "yes". The prompt may ask for a short one-line trace before that word (see `.env.example`), which lets a model with thinking off (`AI_THINKING=disabled`) handle buy/sell direction for a few output tokens.
   - **Errors:** if the AI call fails (timeout, rate limit, etc.), the message is skipped.
 
 ### Files
