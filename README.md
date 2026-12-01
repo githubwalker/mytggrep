@@ -54,11 +54,10 @@ AI_SUBSCRIPTION_KEY="your-azure-openai-key"
 # Not the model version date shown in the deployment.
 AI_API_VERSION="2024-12-01-preview"
 
-# Optional. "disabled" (default): answer without thinking, saves tokens
-# (sent as reasoning_effort="none"; works for Kimi-K2.6 on Azure Foundry).
-# "enabled": for models that can't turn thinking off (Kimi K3.1-Pro, K2.7-code)
-# or reject reasoning_effort="none" (HTTP 400).
-AI_THINKING="disabled"
+# Optional: JSON object added as is to every AI request, e.g. thinking settings.
+# Field names differ per model and endpoint; not set = model default. See .env.example.
+# Kimi-K2.6 on Azure Foundry, thinking off:
+AI_EXTRA_PARAMS='{"reasoning_effort": "none"}'
 
 # AI filter: a yes/no question the model is asked about each message
 AI_FILTER="please response yes or no if text contains wish to buy rubles (RUB) in exchange of dinars (RSD)"
@@ -101,7 +100,7 @@ new message in a watched chat
   - **Matching:** not case-sensitive.
   - **Special values:** `TRUE` passes every message to the AI; `FALSE` passes none.
 - **AI filter** (`ai_text_filter.py`, `AI_FILTER`)
-  - **Purpose:** makes the actual decision. The model is asked the `AI_FILTER` question about the message, and the message is reposted only if the last word of its answer is "yes". The prompt may ask for a short one-line trace before that word (see `.env.example`), which lets a model with thinking off (`AI_THINKING=disabled`) handle buy/sell direction for a few output tokens.
+  - **Purpose:** makes the actual decision. The model is asked the `AI_FILTER` question about the message, and the message is reposted only if the last word of its answer is "yes". The prompt may ask for a short one-line trace before that word (see `.env.example`), which lets a model with thinking off (via `AI_EXTRA_PARAMS`) handle buy/sell direction for a few output tokens.
   - **Errors:** if the AI call fails (timeout, rate limit, etc.), the message is skipped.
 
 ### Files

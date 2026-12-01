@@ -12,14 +12,11 @@ TextPredicate = Callable[[str], bool]
 # Appended to the AI_FILTER prompt so the answer is easy to parse. Only the last word counts,
 # so AI_FILTER may ask for a short trace first (e.g. "куплю 100 евро -> GET + EUR -> no"):
 # it lets a model with thinking off get hard cases right for a few output tokens.
+# Thinking is set per model with AI_EXTRA_PARAMS (see make_ai_filter).
 ANSWER_FORMAT = "The last word of your answer must be yes or no."
 
-# Request parameter that turns off thinking (hidden reasoning tokens, billed as output).
-# Azure Foundry accepts the standard OpenAI reasoning_effort and rejects vendor fields such as
-# Kimi's "thinking" ("Unrecognized request argument supplied"). Kimi-K2.6 on Foundry thinks by
-# default and answers without thinking with reasoning_effort="none". Models that can't turn
-# thinking off, or don't accept "none", reject it with HTTP 400: set AI_THINKING=enabled for them.
-THINKING_DISABLED = {"reasoning_effort": "none"}
+# Request fields the filter always sets itself; AI_EXTRA_PARAMS must not contain them
+RESERVED_PARAMS = frozenset({"model", "messages"})
 
 
 def make_ai_client(endpoint: str, api_key: str, api_version: str) -> OpenAI:
@@ -44,15 +41,22 @@ def is_yes(answer: str | None) -> bool:
     return words[-1].strip(".!\"'*`").casefold() == "yes"
 
 
-def make_ai_filter(client: OpenAI, model: str, prompt: str, thinking: bool = False) -> TextPredicate:
+def make_ai_filter(
+    client: OpenAI, model: str, prompt: str, extra_params: dict[str, object] | None = None
+) -> TextPredicate:
     """Return ``text -> bool`` that is True only if the model answers "yes".
 
     Any API error (network, timeout, rate limit, content filter...) counts as "no".
     ``client`` may be ``OpenAI`` or ``AzureOpenAI``; for Azure ``model`` is the deployment name.
-    ``thinking=False`` asks the model to answer without thinking (see THINKING_DISABLED).
+    ``extra_params`` are added to the top level of the request body as they are, e.g. thinking
+    settings, which every provider names differently: {"reasoning_effort": "none"},
+    {"thinking": {"type": "disabled"}}... They may override max_completion_tokens.
     """
+    extra_params = dict(extra_params or {})
+    reserved = RESERVED_PARAMS & extra_params.keys()
+    if reserved:
+        raise ValueError(f"extra_params must not contain {', '.join(sorted(reserved))}: the filter sets them itself")
     system_prompt = f"{prompt.strip()}\n\n{ANSWER_FORMAT}"
-    thinking_params = {} if thinking else THINKING_DISABLED
 
     def ai_filter(text: str) -> bool:
         messages: list[ChatCompletionMessageParam] = [
@@ -64,11 +68,12 @@ def make_ai_filter(client: OpenAI, model: str, prompt: str, thinking: bool = Fal
                 messages=messages,
                 max_completion_tokens=16384,
                 model=model,
-                **thinking_params,
+                # extra_body accepts any field, also ones the SDK doesn't know (thinking, output_config...)
+                extra_body=extra_params or None,
             )
             answer = response.choices[0].message.content
         except BadRequestError as e:
-            hint = "" if thinking else " (if the model can't turn thinking off, set AI_THINKING=enabled)"
+            hint = " (check that the model accepts the AI_EXTRA_PARAMS fields)" if extra_params else ""
             print(f"AI filter request rejected, treating as 'no'{hint}: {e}", file=sys.stderr)
             return False
         except Exception as e:

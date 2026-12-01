@@ -7,8 +7,10 @@ Both filters are configured from .env (PRELIMINARY_FILTER, AI_FILTER, AI_*) when
 module is imported, so configuration errors stop the app at startup.
 """
 
+import os
+
 from ai_text_filter import make_ai_client, make_ai_filter
-from config import env_choice, env_required
+from config import env_json_object, env_required
 from preliminary_text_filter import FilterSyntaxError, compile_filter
 
 # --- Preliminary filter -------------------------------------------------------
@@ -33,11 +35,19 @@ ai_client = make_ai_client(ai_endpoint, ai_subscription_key, ai_api_version)
 
 AI_FILTER = env_required("AI_FILTER")
 
-# "disabled" (default) sends reasoning_effort="none" to save tokens;
-# models with always-on thinking (Kimi K3.1-Pro, K2.7-code) need "enabled"
-AI_THINKING = env_choice("AI_THINKING", ("disabled", "enabled"), default="disabled")
+if os.getenv("AI_THINKING", "").strip():
+    raise SystemExit(
+        "Configuration error: AI_THINKING is no longer supported, remove it and use AI_EXTRA_PARAMS, "
+        'e.g. AI_EXTRA_PARAMS=\'{"reasoning_effort": "none"}\' for AI_THINKING=disabled (see .env.example)'
+    )
 
-_ai_filter = make_ai_filter(ai_client, ai_deployment, AI_FILTER, thinking=AI_THINKING == "enabled")
+# Extra request fields for this model, mainly its thinking settings (see .env.example)
+AI_EXTRA_PARAMS = env_json_object("AI_EXTRA_PARAMS")
+
+try:
+    _ai_filter = make_ai_filter(ai_client, ai_deployment, AI_FILTER, AI_EXTRA_PARAMS)
+except ValueError as e:
+    raise SystemExit(f"Configuration error: AI_EXTRA_PARAMS: {e}")
 
 
 # --- Public API ---------------------------------------------------------------

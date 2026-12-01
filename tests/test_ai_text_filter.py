@@ -4,7 +4,7 @@ import pytest
 
 from openai import AzureOpenAI, BadRequestError
 
-from ai_text_filter import ANSWER_FORMAT, THINKING_DISABLED, is_yes, make_ai_client, make_ai_filter
+from ai_text_filter import ANSWER_FORMAT, is_yes, make_ai_client, make_ai_filter
 
 
 class FakeCompletions:
@@ -61,31 +61,47 @@ def test_ai_filter_sends_prompt_text_and_model():
     ]
 
 
-def test_ai_filter_disables_thinking_by_default():
+def test_ai_filter_sends_no_extra_params_by_default():
     client, completions = fake_client(answer="yes")
     make_ai_filter(client, "my-deployment", "Is it about rubles?")("куплю рубли")
 
     (call,) = completions.calls
-    assert call["reasoning_effort"] == "none"
-    assert THINKING_DISABLED == {"reasoning_effort": "none"}
+    assert call["extra_body"] is None
 
 
-def test_ai_filter_thinking_enabled_sends_no_reasoning_effort():
+@pytest.mark.parametrize(
+    "extra_params",
+    [
+        {"reasoning_effort": "none"},
+        {"thinking": {"type": "enabled"}},
+        {"thinking": {"type": "enabled", "budget_tokens": 1024}, "output_config": {"effort": "low"}},
+        {"generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}},
+    ],
+)
+def test_ai_filter_sends_extra_params_as_they_are(extra_params):
     client, completions = fake_client(answer="yes")
-    make_ai_filter(client, "my-deployment", "Is it about rubles?", thinking=True)("куплю рубли")
+    make_ai_filter(client, "my-deployment", "Is it about rubles?", extra_params)("куплю рубли")
 
     (call,) = completions.calls
-    assert "reasoning_effort" not in call
+    assert call["extra_body"] == extra_params
+    assert call["model"] == "my-deployment"
 
 
-def test_ai_filter_bad_request_hints_at_ai_thinking(capsys):
+@pytest.mark.parametrize("reserved", ["model", "messages"])
+def test_ai_filter_rejects_reserved_extra_params(reserved):
+    client, _ = fake_client(answer="yes")
+    with pytest.raises(ValueError, match=reserved):
+        make_ai_filter(client, "my-deployment", "Is it about rubles?", {reserved: "x"})
+
+
+def test_ai_filter_bad_request_hints_at_extra_params(capsys):
     # Stand-in for the HTTP response: only the attributes the exception reads
     response = SimpleNamespace(request=None, status_code=400, headers={})
-    error = BadRequestError("thinking cannot be disabled", response=response, body=None)
+    error = BadRequestError("Unrecognized request argument supplied: thinking", response=response, body=None)
     client, _ = fake_client(error=error)
 
-    assert make_ai_filter(client, "my-deployment", "Is it about rubles?")("куплю рубли") is False
-    assert "AI_THINKING=enabled" in capsys.readouterr().err
+    assert make_ai_filter(client, "my-deployment", "Is it about rubles?", {"thinking": {}})("куплю рубли") is False
+    assert "AI_EXTRA_PARAMS" in capsys.readouterr().err
 
 
 def test_ai_filter_returns_false_on_exception(capsys):

@@ -46,9 +46,16 @@ def env_int(name: str) -> int:
         raise SystemExit(f"Configuration error: {name} must be a number, got {raw!r}")
 
 
-def env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
-    """Optional variable limited to ``choices`` (case-insensitive); ``default`` when not set."""
-    value = os.getenv(name, "").strip().casefold() or default
-    if value not in choices:
-        raise SystemExit(f"Configuration error: {name} must be one of {', '.join(choices)}, got {value!r}")
+
+def env_json_object(name: str) -> dict[str, object]:
+    """Optional variable holding a JSON object, e.g. {"reasoning_effort": "none"}; {} when not set."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"Configuration error: {name} must be a JSON object, e.g. {{\"reasoning_effort\": \"none\"}}: {e}")
+    if not isinstance(value, dict):
+        raise SystemExit(f"Configuration error: {name} must be a JSON object {{...}}, got {raw!r}")
     return value
