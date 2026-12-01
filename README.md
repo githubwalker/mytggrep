@@ -101,7 +101,34 @@ new message in a watched chat
   - **Special values:** `TRUE` passes every message to the AI; `FALSE` passes none.
 - **AI filter** (`ai_text_filter.py`, `AI_FILTER`)
   - **Purpose:** makes the actual decision. The model is asked the `AI_FILTER` question about the message, and the message is reposted only if the last word of its answer is "yes". The prompt may ask for a short one-line trace before that word (see `.env.example`), which lets a model with thinking off (via `AI_EXTRA_PARAMS`) handle buy/sell direction for a few output tokens.
-  - **Errors:** if the AI call fails (timeout, rate limit, etc.), the message is skipped.
+  - **Errors:** if the AI call fails (timeout, rate limit, content filter block, etc.), the message is skipped. See [Azure content filter blocks normal messages](#azure-content-filter-blocks-normal-messages).
+
+### Azure content filter blocks normal messages
+
+Azure checks every request and every model answer with its content filter. Normal exchange offers can be blocked as false positives, and the message is then skipped. Example from `tests/test_manual.py`:
+
+```
+Белград. Личная встреча продам от 400 до 4000 евро за рубли на карту по курсу 99,90
+```
+
+With Kimi-K3.1-Pro this sometimes failed with:
+
+```
+Error code: 400 ... 'finish_reason': 'content_filter' ...
+'Response content blocked by label 'MultiSeverity_SexualScore''
+```
+
+**Why:** the message itself passes (`prompt_filter_results: None`); the model's **answer** is blocked. A thinking model retells the message in its reasoning, e.g. *"Belgrade personal meeting sell 400 to 4000 euros…"*, and Azure filters that reasoning too. "Personal meeting" + "sell" + a price range looks like an escort ad to the filter. The wording changes between calls, so it happens only sometimes, and the app logs it as `AI filter request rejected, treating as 'no'`.
+
+**Fix:** loosen the sexual category of the filter for your deployment:
+
+1. In the [Azure AI Foundry portal](https://ai.azure.com), open your project → **Guardrails + controls** → **Content filters** → **Create content filter**.
+2. **Output filter** (the model's answers): set **Sexual** to block only **High** severity. The default also blocks Medium.
+3. Leave the other categories and the input filter as they are.
+4. Apply the filter to the deployment you use in `AI_DEPLOYMENT` and save.
+5. Run `pytest tests/test_manual.py` to check.
+
+A filter is attached per deployment: attach it again to every new deployment, e.g. when you switch models. Raising the threshold to High needs no approval; turning a category off completely or to annotate-only needs an approval request to Microsoft. The portal's menu names may differ slightly.
 
 ### Files
 
